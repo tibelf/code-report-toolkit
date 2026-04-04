@@ -80,7 +80,7 @@ PYEOF
 ### Step 3：渲染为 PNG
 
 ```bash
-python /Users/tibelf/.claude/skills/excalidraw-png/scripts/render_to_png.py \
+python ./skills/diagram-renderer/scripts/render_to_png.py \
   --input /tmp/diagram.excalidraw \
   --output <输出路径.png>
 ```

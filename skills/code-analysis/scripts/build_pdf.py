@@ -14,6 +14,8 @@ import re
 import sys
 from pathlib import Path
 
+from report_contract import parse_analysis_md, strip_diagram_blocks, validate_analysis_contract
+
 
 def check_deps():
     try:
@@ -21,15 +23,9 @@ def check_deps():
     except ImportError:
         print("缺少依赖，请运行：pip install reportlab")
         sys.exit(1)
-    try:
-        import yaml  # noqa: F401
-    except ImportError:
-        print("缺少依赖，请运行：pip install pyyaml")
-        sys.exit(1)
 
 check_deps()
 
-import yaml
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
@@ -66,42 +62,6 @@ def register_cjk_font():
     print("警告：未找到中文字体，中文可能无法正确显示")
 
 # ─── Markdown 解析 ──────────────────────────────────────────────────────────
-
-def parse_analysis_md(md_path: str) -> dict:
-    """解析 analysis.md，提取 frontmatter 和各章节内容。"""
-    content = Path(md_path).read_text(encoding="utf-8")
-
-    # 提取 YAML frontmatter
-    frontmatter = {}
-    body = content
-    fm_match = re.match(r"^---\n(.*?)\n---\n", content, re.DOTALL)
-    if fm_match:
-        try:
-            frontmatter = yaml.safe_load(fm_match.group(1)) or {}
-        except Exception:
-            pass
-        body = content[fm_match.end():]
-
-    # 按 ## 标题分割章节
-    sections = {}
-    current_title = None
-    current_lines = []
-
-    for line in body.splitlines():
-        if line.startswith("## "):
-            if current_title is not None:
-                sections[current_title] = "\n".join(current_lines).strip()
-            current_title = line[3:].strip()
-            current_lines = []
-        else:
-            if current_title is not None:
-                current_lines.append(line)
-
-    if current_title is not None:
-        sections[current_title] = "\n".join(current_lines).strip()
-
-    return {"frontmatter": frontmatter, "sections": sections, "raw": body}
-
 
 def extract_bullets(text: str) -> list:
     """从文本中提取 - 或 * 开头的 bullet 列表项。"""
@@ -141,16 +101,16 @@ def _embed_image(png_path, max_w, max_h):
     return Image(png_path, width=img_w * ratio, height=img_h * ratio)
 
 
-def _load_diagram(png_dir: str, name: str, max_h_ratio: float = 0.5):
+def _load_diagram(png_dir: str, diagram_id: str, max_h_ratio: float = 0.5):
     """从 png_dir 中加载预生成的 PNG 图表，返回 story 片段。"""
     if not png_dir:
         return []
-    png_path = os.path.join(png_dir, f"{name}.png")
+    png_path = os.path.join(png_dir, f"{diagram_id}.png")
     if Path(png_path).exists():
         max_w = PAGE_W - 2 * MARGIN
         max_h = PAGE_H * max_h_ratio
         return [_embed_image(png_path, max_w, max_h)]
-    return []
+    raise FileNotFoundError(f"图表 PNG 不存在：{png_path}")
 
 # ─── PDF 页面常量与样式 ───────────────────────────────────────────────────────
 
@@ -291,9 +251,7 @@ def build_section_with_diagram(title, section_text, diagram_id, png_dir, styles,
              HRFlowable(width="100%", thickness=1, color=colors.HexColor("#74c0fc")),
              Spacer(1, 0.3 * cm)]
 
-    # 分离图表描述前的正文和图表部分
-    diagram_split = re.split(r"\n\*\*图表\*\*[（(].*?[)）][：:]?\n", section_text, maxsplit=1)
-    body_text = diagram_split[0].strip()
+    body_text = strip_diagram_blocks(section_text)
 
     for line in body_text.splitlines():
         line = line.strip()
@@ -304,7 +262,8 @@ def build_section_with_diagram(title, section_text, diagram_id, png_dir, styles,
         else:
             story.append(Paragraph(line, styles["body"]))
 
-    story += _load_diagram(png_dir, diagram_id, max_h_ratio)
+    if diagram_id:
+        story += _load_diagram(png_dir, diagram_id, max_h_ratio)
     story.append(PageBreak())
     return story
 
@@ -317,7 +276,7 @@ def build_design_decisions(analysis, png_dir, styles):
              HRFlowable(width="100%", thickness=1, color=colors.HexColor("#74c0fc")),
              Spacer(1, 0.3 * cm)]
 
-    decisions = extract_bold_sections(sec)
+    decisions = extract_bold_sections(strip_diagram_blocks(sec))
     for i, (title, content) in enumerate(decisions):
         story.append(Paragraph(f"{i+1}. {title}", styles["h3"]))
         for line in content.splitlines():
@@ -334,7 +293,9 @@ def build_design_decisions(analysis, png_dir, styles):
             story.append(HRFlowable(width="100%", thickness=0.5,
                 color=colors.HexColor("#dee2e6"), spaceAfter=4))
 
-    story += _load_diagram(png_dir, "design_decisions")
+    diagram = analysis["diagrams"].get("关键设计决策")
+    if diagram:
+        story += _load_diagram(png_dir, diagram["id"])
     story.append(PageBreak())
     return story
 
@@ -347,12 +308,8 @@ def build_patterns(analysis, png_dir, styles):
              HRFlowable(width="100%", thickness=1, color=colors.HexColor("#74c0fc")),
              Spacer(1, 0.3 * cm)]
 
-    patterns = extract_bold_sections(sec)
-    diagram_text = ""
+    patterns = extract_bold_sections(strip_diagram_blocks(sec))
     for title, content in patterns:
-        if "图表" in title:
-            diagram_text = content
-            continue
         story.append(Paragraph(f"▶ {title}", styles["pattern_title"]))
         for line in content.splitlines():
             line = line.strip()
@@ -364,7 +321,9 @@ def build_patterns(analysis, png_dir, styles):
                 story.append(Paragraph(line, styles["body"]))
         story.append(Spacer(1, 0.2 * cm))
 
-    story += _load_diagram(png_dir, "patterns")
+    diagram = analysis["diagrams"].get("可复用设计模式")
+    if diagram:
+        story += _load_diagram(png_dir, diagram["id"])
     story.append(PageBreak())
     return story
 
@@ -418,6 +377,9 @@ def build_pdf(scan_path, analysis_md_path, png_dir, output_path):
         scan = json.load(f)
 
     analysis = parse_analysis_md(analysis_md_path)
+    contract_errors = validate_analysis_contract(analysis)
+    if contract_errors:
+        raise ValueError("analysis.md 校验失败：\n- " + "\n- ".join(contract_errors))
     secs = analysis["sections"]
     styles = make_styles()
 
@@ -427,20 +389,20 @@ def build_pdf(scan_path, analysis_md_path, png_dir, output_path):
     story += build_tldr(analysis, styles)
     story += build_section_with_diagram(
         "问题与定位 — 为什么存在", secs.get("问题与定位", ""),
-        "problem_framing", png_dir, styles)
+        analysis["diagrams"]["问题与定位"]["id"], png_dir, styles)
     story += build_section_with_diagram(
         "核心用户闭环 — 怎么运转", secs.get("核心用户闭环", ""),
-        "user_loop", png_dir, styles, max_h_ratio=0.5)
+        analysis["diagrams"]["核心用户闭环"]["id"], png_dir, styles, max_h_ratio=0.5)
     story += build_section_with_diagram(
         "产品能力结构 — 怎么组成", secs.get("产品能力结构", ""),
-        "capability_structure", png_dir, styles, max_h_ratio=0.45)
+        analysis["diagrams"]["产品能力结构"]["id"], png_dir, styles, max_h_ratio=0.45)
     story += build_design_decisions(analysis, png_dir, styles)
     story += build_section_with_diagram(
         "产品哲学 — 偏向哪边", secs.get("产品哲学", ""),
-        "product_philosophy", png_dir, styles)
+        analysis["diagrams"]["产品哲学"]["id"], png_dir, styles)
     story += build_section_with_diagram(
         "主动取舍 — 放弃了什么", secs.get("主动取舍", ""),
-        "tradeoffs", png_dir, styles)
+        analysis["diagrams"].get("主动取舍", {}).get("id"), png_dir, styles)
     story += build_patterns(analysis, png_dir, styles)
     story += build_insights(analysis, styles)
     story += build_summary(analysis, styles)

@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""
+build_pdf_html.py — analysis.md -> HTML/CSS -> PDF
+使用 Markdown 渲染和浏览器打印生成更自然的文档型 PDF。
+"""
+
+import argparse
+import html
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+from report_contract import parse_analysis_md, strip_diagram_blocks, validate_analysis_contract
+
+try:
+    import markdown
+except ImportError:
+    print("缺少依赖，请运行：/tmp/code-report-toolkit-venv/bin/pip install markdown")
+    sys.exit(1)
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    print("缺少依赖，请运行：/tmp/code-report-toolkit-venv/bin/pip install playwright")
+    sys.exit(1)
+
+
+SECTION_TITLES = [
+    "TL;DR",
+    "问题与定位",
+    "核心用户闭环",
+    "产品能力结构",
+    "关键设计决策",
+    "产品哲学",
+    "主动取舍",
+    "可复用设计模式",
+    "启发与迁移",
+    "本质总结",
+]
+
+SECTION_CLASSES = {
+    "TL;DR": "text-heavy",
+    "问题与定位": "text-heavy",
+    "核心用户闭环": "visual-heavy",
+    "产品能力结构": "visual-heavy",
+    "关键设计决策": "text-heavy",
+    "产品哲学": "balanced",
+    "主动取舍": "text-heavy",
+    "可复用设计模式": "visual-heavy",
+    "启发与迁移": "text-heavy",
+    "本质总结": "summary",
+}
+
+SECTION_LABELS = {
+    "TL;DR": "速览 / TL;DR",
+    "问题与定位": "问题与定位",
+    "核心用户闭环": "核心用户闭环",
+    "产品能力结构": "产品能力结构",
+    "关键设计决策": "关键设计决策",
+    "产品哲学": "产品哲学",
+    "主动取舍": "主动取舍",
+    "可复用设计模式": "可复用设计模式",
+    "启发与迁移": "启发与迁移",
+    "本质总结": "本质总结",
+}
+
+
+def _read_css() -> str:
+    css_path = Path(__file__).resolve().parent / "templates" / "report.css"
+    return css_path.read_text(encoding="utf-8")
+
+
+def _load_scan(scan_path: str) -> dict:
+    with open(scan_path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _render_markdown(text: str) -> str:
+    if not text.strip():
+        return ""
+    return markdown.markdown(
+        text,
+        extensions=["extra", "sane_lists", "nl2br"],
+        output_format="html5",
+    )
+
+
+def _build_cover(scan: dict, analysis: dict) -> str:
+    fm = analysis["frontmatter"]
+    project_name = html.escape(fm.get("project_name") or scan.get("name", "项目"))
+    one_liner = html.escape(fm.get("one_liner", ""))
+    primary_language = html.escape(fm.get("primary_language") or scan.get("primary_language", ""))
+    total_files = scan.get("total_files", "-")
+    total_loc = scan.get("total_loc", "-")
+
+    return f"""
+    <section class="cover">
+      <div class="cover-inner">
+        <p class="eyebrow">Product Code Teardown</p>
+        <h1>{project_name}</h1>
+        <p class="one-liner">{one_liner}</p>
+        <div class="meta-grid">
+          <div><span>语言</span><strong>{primary_language}</strong></div>
+          <div><span>文件数</span><strong>{total_files}</strong></div>
+          <div><span>代码行数</span><strong>{total_loc}</strong></div>
+        </div>
+      </div>
+    </section>
+    """
+
+
+def _build_section_html(title: str, analysis: dict, png_dir: str | None) -> str:
+    raw_text = analysis["sections"].get(title, "")
+    body_text = strip_diagram_blocks(raw_text)
+    body_html = _render_markdown(body_text)
+    diagram_html = ""
+    diagram = analysis["diagrams"].get(title)
+    if diagram and png_dir:
+        png_path = Path(png_dir) / f"{diagram['id']}.png"
+        if png_path.exists():
+            diagram_html = f"""
+            <figure class="diagram">
+              <img src="{png_path.resolve().as_uri()}" alt="{html.escape(diagram.get('title') or title)}" />
+            </figure>
+            """
+
+    return f"""
+    <section class="report-section {SECTION_CLASSES.get(title, 'text-heavy')}">
+      <div class="section-header">
+        <p class="section-kicker">{html.escape(title)}</p>
+        <h2>{html.escape(SECTION_LABELS.get(title, title))}</h2>
+      </div>
+      <div class="section-body">
+        {body_html}
+        {diagram_html}
+      </div>
+    </section>
+    """
+
+
+def _build_html(scan: dict, analysis: dict, png_dir: str | None) -> str:
+    css = _read_css()
+    sections_html = [_build_cover(scan, analysis)]
+    for title in SECTION_TITLES:
+        if analysis["sections"].get(title):
+            sections_html.append(_build_section_html(title, analysis, png_dir))
+
+    return f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{html.escape(analysis['frontmatter'].get('project_name', 'Report'))}</title>
+  <style>
+  {css}
+  </style>
+</head>
+<body>
+  <main class="report">
+    {''.join(sections_html)}
+  </main>
+</body>
+</html>
+"""
+
+
+def build_pdf(scan_path: str, analysis_path: str, png_dir: str | None, output_path: str) -> None:
+    scan = _load_scan(scan_path)
+    analysis = parse_analysis_md(analysis_path)
+    contract_errors = validate_analysis_contract(analysis)
+    if contract_errors:
+        raise ValueError("analysis.md 校验失败：\n- " + "\n- ".join(contract_errors))
+
+    html_doc = _build_html(scan, analysis, png_dir)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        html_path = Path(tmpdir) / "report.html"
+        html_path.write_text(html_doc, encoding="utf-8")
+
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page()
+            page.goto(html_path.resolve().as_uri(), wait_until="networkidle")
+            page.pdf(
+                path=output_path,
+                format="A4",
+                print_background=True,
+                margin={"top": "14mm", "right": "14mm", "bottom": "16mm", "left": "14mm"},
+            )
+            browser.close()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="使用 HTML/CSS 渲染产品级解构 PDF")
+    parser.add_argument("--scan", "-s", required=True, help="scan_result.json 路径")
+    parser.add_argument("--analysis", "-a", required=True, help="analysis.md 路径")
+    parser.add_argument("--png-dir", "-p", default=None, help="图表 PNG 目录")
+    parser.add_argument("--output", "-o", required=True, help="输出 PDF 路径")
+    args = parser.parse_args()
+
+    for path in [args.scan, args.analysis]:
+        if not Path(path).exists():
+            print(f"错误：文件不存在：{path}")
+            sys.exit(1)
+
+    build_pdf(args.scan, args.analysis, args.png_dir, args.output)
+    print(f"✓ 报告已生成：{args.output}")
+
+
+if __name__ == "__main__":
+    main()

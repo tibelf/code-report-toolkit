@@ -19,9 +19,12 @@ description: Generate a PDF code analysis report from a project's source code, c
 
 ### Step 2：读取图表需求
 
-读取 `/tmp/analysis.md`，找出所有 `**图表**` 章节，记录：
-- 图表内容描述
-- 对应的输出文件名
+读取 `/tmp/analysis.md`，找出所有 `**图表**` 块，优先读取结构化字段：
+- `id`
+- `title`
+- `description`
+
+旧格式 `**图表**：...` 仍可兼容，但推荐使用结构化块。
 
 ### Step 3：生成图表 PNG
 
@@ -35,16 +38,20 @@ description: Generate a PDF code analysis report from a project's source code, c
 [从 analysis.md 中复制该图表的描述内容]
 ```
 
-### Step 4：生成 PDF
+### Step 4：校验并生成 PDF
 
 ```bash
 cd ~/Github/code-report-toolkit/skills/code-analysis/scripts
-python build_pdf.py \
+/tmp/code-report-toolkit-venv/bin/python build_pdf_html.py \
   --scan /tmp/scan_result.json \
   --analysis /tmp/analysis.md \
   --png-dir /tmp/diagrams \
   --output /tmp/<项目名>_解构报告.pdf
 ```
+
+推荐的新链路是 `analysis.md -> HTML/CSS -> PDF`，更接近高质量文档排版。
+
+如需继续使用旧的 ReportLab 管线，仍可调用 `generate_report.py`。
 
 ---
 

@@ -7,7 +7,6 @@ scan_project.py — 扫描项目目录，识别关键文件，输出 scan_result
 """
 
 import argparse
-import ast
 import json
 import os
 import re
@@ -35,12 +34,48 @@ SKIP_DIRS = {
 }
 
 ENTRY_PATTERNS = [
-    "main.py", "main.ts", "main.js", "main.go",
+    "main.py", "main.ts", "main.tsx", "main.js", "main.go",
     "index.ts", "index.js", "index.py",
-    "app.ts", "app.js", "app.py",
-    "server.ts", "server.js", "server.py",
-    "cli.ts", "cli.js", "cli.py",
+    "app.ts", "app.tsx", "app.js", "app.py",
+    "server.ts", "server.tsx", "server.js", "server.py",
+    "cli.ts", "cli.tsx", "cli.js", "cli.py",
     "__main__.py",
+]
+
+ROOT_ENTRY_PATTERNS = {
+    "main.py", "main.ts", "main.tsx", "main.js", "main.go",
+    "app.ts", "app.tsx", "app.js", "app.py",
+    "server.ts", "server.tsx", "server.js", "server.py",
+    "cli.ts", "cli.tsx", "cli.js", "cli.py",
+    "__main__.py",
+}
+
+ENTRY_DIR_HINTS = {
+    "src", "app", "cmd", "cli", "server", "bin",
+}
+
+NON_ENTRY_DIR_HINTS = {
+    "components", "component", "widgets", "ui", "views", "screens",
+}
+
+HIGH_SIGNAL_PATH_PATTERNS = [
+    (re.compile(r"(^|/)(main|app|server|cli)\.(tsx?|jsx?|py|go|rs|java|rb)$"), 120, "主入口文件"),
+    (re.compile(r"(^|/)commands?\.(tsx?|jsx?|py|go|rs|java|rb)$"), 90, "命令注册中心"),
+    (re.compile(r"(^|/)tools?\.(tsx?|jsx?|py|go|rs|java|rb)$"), 90, "工具注册中心"),
+    (re.compile(r"(^|/)state/.*(AppState|Store|state).*\.(tsx?|jsx?|py|go|rs|java|rb)$"), 80, "状态中心"),
+    (re.compile(r"(^|/)services/mcp/.*\.(tsx?|jsx?|py|go|rs|java|rb)$"), 75, "MCP 接入核心"),
+    (re.compile(r"(^|/)services/plugins?/.*\.(tsx?|jsx?|py|go|rs|java|rb)$"), 75, "插件系统核心"),
+    (re.compile(r"(^|/)services/tools?/.*\.(tsx?|jsx?|py|go|rs|java|rb)$"), 75, "工具执行核心"),
+    (re.compile(r"(^|/)remote/.*\.(tsx?|jsx?|py|go|rs|java|rb)$"), 60, "远程执行核心"),
+]
+
+CONTENT_SIGNAL_PATTERNS = [
+    (re.compile(r"\b(CommanderCommand|argparse|click\.|cobra\.Command|urfave/cli)\b"), 60, "CLI 入口特征"),
+    (re.compile(r"\bgetCommands\s*\("), 55, "命令编排特征"),
+    (re.compile(r"\b(getAllBaseTools|getTools|runTools|runToolUse)\s*\("), 55, "工具编排特征"),
+    (re.compile(r"\b(createStore|getDefaultAppState|AppState)\b"), 50, "状态中心特征"),
+    (re.compile(r"\b(MCP|ModelContextProtocol|ListMcpResourcesTool|ReadMcpResourceTool)\b"), 45, "MCP 特征"),
+    (re.compile(r"\b(plugin|marketplace|refreshActivePlugins|loadKnownMarketplacesConfig)\b", re.IGNORECASE), 40, "插件特征"),
 ]
 
 
@@ -74,6 +109,72 @@ def scan_project(root_dir: str) -> dict:
     return files
 
 
+def _is_probable_entry_file(file_info: dict) -> bool:
+    path = Path(file_info["path"])
+    name = file_info["name"].lower()
+    parts = path.parts
+
+    if name in ROOT_ENTRY_PATTERNS:
+        if any(part.lower() in NON_ENTRY_DIR_HINTS for part in parts[:-1]):
+            return False
+        return True
+
+    if name.startswith("index."):
+        if len(parts) == 1:
+            return True
+        if any(part.lower() in NON_ENTRY_DIR_HINTS for part in parts[:-1]):
+            return False
+        if len(parts) >= 2 and parts[0] in ENTRY_DIR_HINTS and len(parts) == 2:
+            return True
+        return False
+
+    if name in ENTRY_PATTERNS:
+        if any(part.lower() in NON_ENTRY_DIR_HINTS for part in parts[:-1]):
+            return False
+        return True
+
+    return False
+
+
+def _score_core_file(root: Path, file_info: dict) -> tuple[int, str | None, list[str]]:
+    rel_path = file_info["path"]
+    full_path = root / rel_path
+    score = 0
+    reasons = []
+
+    for pattern, points, reason in HIGH_SIGNAL_PATH_PATTERNS:
+        if pattern.search(rel_path):
+            score += points
+            reasons.append(reason)
+
+    try:
+        content = full_path.read_text(encoding="utf-8", errors="replace")
+    except Exception:
+        content = ""
+
+    for pattern, points, reason in CONTENT_SIGNAL_PATTERNS:
+        if pattern.search(content):
+            score += points
+            reasons.append(reason)
+
+    if file_info["loc"] >= 800:
+        score += 40
+        reasons.append("超大核心文件")
+    elif file_info["loc"] >= 300:
+        score += 20
+        reasons.append("高信息密度文件")
+
+    if rel_path.startswith("src/"):
+        score += 10
+
+    if score <= 0:
+        return 0, None, []
+
+    primary_reason = reasons[0] if reasons else "核心文件"
+    evidence = reasons[:3]
+    return score, primary_reason, evidence
+
+
 def get_primary_language(files: list) -> str:
     lang_loc = defaultdict(int)
     for f in files:
@@ -88,12 +189,29 @@ def find_key_files(root: Path, files: list) -> list:
 
     # 1. 入口文件（优先级最高）
     for f in files:
-        fname = f["name"].lower()
-        if fname in ENTRY_PATTERNS:
+        if _is_probable_entry_file(f):
             key.append({"path": f["path"], "reason": "入口文件", "loc": f["loc"]})
             seen.add(f["path"])
 
-    # 2. 按目录分组，取每个目录中 LOC 最大的 1-2 个文件
+    # 2. 高价值编排/状态/扩展核心文件
+    scored = []
+    for f in files:
+        if f["path"] in seen:
+            continue
+        score, reason, evidence = _score_core_file(root, f)
+        if score > 0:
+            scored.append((score, f, reason, evidence))
+
+    for score, f, reason, evidence in sorted(scored, key=lambda item: (-item[0], -item[1]["loc"], item[1]["path"]))[:10]:
+        if f["path"] in seen:
+            continue
+        item = {"path": f["path"], "reason": reason or "核心文件", "loc": f["loc"]}
+        if evidence:
+            item["evidence"] = evidence
+        key.append(item)
+        seen.add(f["path"])
+
+    # 3. 按目录分组，取每个目录中 LOC 最大的 1-2 个文件
     by_dir = defaultdict(list)
     for f in files:
         parts = Path(f["path"]).parts
