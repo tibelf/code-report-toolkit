@@ -1,0 +1,154 @@
+{
+  "type": "excalidraw",
+  "version": 2,
+  "source": "https://excalidraw.com",
+  "elements": [
+    {
+      "id": "lbl1", "type": "text",
+      "x": 10, "y": 68, "width": 100, "height": 40,
+      "text": "接入层\nInput",
+      "fontSize": 13, "fontFamily": 5, "strokeColor": "#1971c2",
+      "textAlign": "left", "verticalAlign": "top",
+      "angle": 0, "strokeWidth": 1, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "groupIds": [], "frameId": null, "isDeleted": false, "boundElements": null,
+      "updated": 1, "link": null, "locked": false, "version": 1, "versionNonce": 100001
+    },
+    {
+      "id": "bg1", "type": "rectangle",
+      "x": 120, "y": 55, "width": 500, "height": 70,
+      "strokeColor": "#1971c2", "backgroundColor": "#d0ebff", "fillStyle": "solid",
+      "angle": 0, "strokeWidth": 2, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "groupIds": [], "frameId": null, "isDeleted": false, "boundElements": null,
+      "updated": 1, "link": null, "locked": false, "version": 1, "versionNonce": 100002
+    },
+    {
+      "id": "c1a", "type": "rectangle",
+      "x": 140, "y": 70, "width": 130, "height": 40,
+      "strokeColor": "#1971c2", "backgroundColor": "#a5d8ff", "fillStyle": "solid",
+      "text": "CLI / Web API", "fontSize": 13, "fontFamily": 5,
+      "textAlign": "center", "verticalAlign": "middle",
+      "angle": 0, "strokeWidth": 1, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "groupIds": [], "frameId": null, "isDeleted": false, "boundElements": null,
+      "updated": 1, "link": null, "locked": false, "version": 1, "versionNonce": 100003
+    },
+    {
+      "id": "c1b", "type": "rectangle",
+      "x": 300, "y": 70, "width": 130, "height": 40,
+      "strokeColor": "#1971c2", "backgroundColor": "#a5d8ff", "fillStyle": "solid",
+      "text": "MCP / Plugin", "fontSize": 13, "fontFamily": 5,
+      "textAlign": "center", "verticalAlign": "middle",
+      "angle": 0, "strokeWidth": 1, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "groupIds": [], "frameId": null, "isDeleted": false, "boundElements": null,
+      "updated": 1, "link": null, "locked": false, "version": 1, "versionNonce": 100004
+    },
+    {
+      "id": "lbl2", "type": "text",
+      "x": 10, "y": 158, "width": 100, "height": 40,
+      "text": "决策层\nLogic",
+      "fontSize": 13, "fontFamily": 5, "strokeColor": "#2f9e44",
+      "textAlign": "left", "verticalAlign": "top",
+      "angle": 0, "strokeWidth": 1, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "groupIds": [], "frameId": null, "isDeleted": false, "boundElements": null,
+      "updated": 1, "link": null, "locked": false, "version": 1, "versionNonce": 100005
+    },
+    {
+      "id": "bg2", "type": "rectangle",
+      "x": 120, "y": 145, "width": 500, "height": 70,
+      "strokeColor": "#2f9e44", "backgroundColor": "#ebfbee", "fillStyle": "solid",
+      "angle": 0, "strokeWidth": 2, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "groupIds": [], "frameId": null, "isDeleted": false, "boundElements": null,
+      "updated": 1, "link": null, "locked": false, "version": 1, "versionNonce": 100006
+    },
+    {
+      "id": "c2a", "type": "rectangle",
+      "x": 220, "y": 160, "width": 200, "height": 40,
+      "strokeColor": "#2f9e44", "backgroundColor": "#b2f2bb", "fillStyle": "solid",
+      "text": "Business Logic / LLM", "fontSize": 13, "fontFamily": 5,
+      "textAlign": "center", "verticalAlign": "middle",
+      "angle": 0, "strokeWidth": 1, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "groupIds": [], "frameId": null, "isDeleted": false, "boundElements": null,
+      "updated": 1, "link": null, "locked": false, "version": 1, "versionNonce": 100007
+    },
+    {
+      "id": "lbl3", "type": "text",
+      "x": 10, "y": 248, "width": 100, "height": 40,
+      "text": "执行层\nExecute",
+      "fontSize": 13, "fontFamily": 5, "strokeColor": "#e67700",
+      "textAlign": "left", "verticalAlign": "top",
+      "angle": 0, "strokeWidth": 1, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "groupIds": [], "frameId": null, "isDeleted": false, "boundElements": null,
+      "updated": 1, "link": null, "locked": false, "version": 1, "versionNonce": 100008
+    },
+    {
+      "id": "bg3", "type": "rectangle",
+      "x": 120, "y": 235, "width": 500, "height": 70,
+      "strokeColor": "#e67700", "backgroundColor": "#fff3bf", "fillStyle": "solid",
+      "angle": 0, "strokeWidth": 2, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "groupIds": [], "frameId": null, "isDeleted": false, "boundElements": null,
+      "updated": 1, "link": null, "locked": false, "version": 1, "versionNonce": 100009
+    },
+    {
+      "id": "c3a", "type": "rectangle",
+      "x": 140, "y": 250, "width": 130, "height": 40,
+      "strokeColor": "#e67700", "backgroundColor": "#ffd8a8", "fillStyle": "solid",
+      "text": "Tool A", "fontSize": 13, "fontFamily": 5,
+      "textAlign": "center", "verticalAlign": "middle",
+      "angle": 0, "strokeWidth": 1, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "groupIds": [], "frameId": null, "isDeleted": false, "boundElements": null,
+      "updated": 1, "link": null, "locked": false, "version": 1, "versionNonce": 100010
+    },
+    {
+      "id": "c3b", "type": "rectangle",
+      "x": 300, "y": 250, "width": 130, "height": 40,
+      "strokeColor": "#e67700", "backgroundColor": "#ffd8a8", "fillStyle": "solid",
+      "text": "Tool B", "fontSize": 13, "fontFamily": 5,
+      "textAlign": "center", "verticalAlign": "middle",
+      "angle": 0, "strokeWidth": 1, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "groupIds": [], "frameId": null, "isDeleted": false, "boundElements": null,
+      "updated": 1, "link": null, "locked": false, "version": 1, "versionNonce": 100011
+    },
+    {
+      "id": "lbl4", "type": "text",
+      "x": 10, "y": 338, "width": 100, "height": 40,
+      "text": "支撑层\nSupport",
+      "fontSize": 13, "fontFamily": 5, "strokeColor": "#9c36b5",
+      "textAlign": "left", "verticalAlign": "top",
+      "angle": 0, "strokeWidth": 1, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "groupIds": [], "frameId": null, "isDeleted": false, "boundElements": null,
+      "updated": 1, "link": null, "locked": false, "version": 1, "versionNonce": 100012
+    },
+    {
+      "id": "bg4", "type": "rectangle",
+      "x": 120, "y": 325, "width": 500, "height": 70,
+      "strokeColor": "#9c36b5", "backgroundColor": "#f3d9fa", "fillStyle": "solid",
+      "angle": 0, "strokeWidth": 2, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "groupIds": [], "frameId": null, "isDeleted": false, "boundElements": null,
+      "updated": 1, "link": null, "locked": false, "version": 1, "versionNonce": 100013
+    },
+    {
+      "id": "c4a", "type": "rectangle",
+      "x": 140, "y": 340, "width": 130, "height": 40,
+      "strokeColor": "#9c36b5", "backgroundColor": "#eebefa", "fillStyle": "solid",
+      "text": "Storage", "fontSize": 13, "fontFamily": 5,
+      "textAlign": "center", "verticalAlign": "middle",
+      "angle": 0, "strokeWidth": 1, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "groupIds": [], "frameId": null, "isDeleted": false, "boundElements": null,
+      "updated": 1, "link": null, "locked": false, "version": 1, "versionNonce": 100014
+    },
+    {
+      "id": "c4b", "type": "rectangle",
+      "x": 300, "y": 340, "width": 130, "height": 40,
+      "strokeColor": "#9c36b5", "backgroundColor": "#eebefa", "fillStyle": "solid",
+      "text": "Config / Auth", "fontSize": 13, "fontFamily": 5,
+      "textAlign": "center", "verticalAlign": "middle",
+      "angle": 0, "strokeWidth": 1, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "groupIds": [], "frameId": null, "isDeleted": false, "boundElements": null,
+      "updated": 1, "link": null, "locked": false, "version": 1, "versionNonce": 100015
+    }
+  ],
+  "appState": {
+    "viewBackgroundColor": "#ffffff",
+    "gridSize": 20
+  },
+  "files": {}
+}
