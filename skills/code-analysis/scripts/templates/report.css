@@ -102,13 +102,16 @@ body {
 
 .report-section {
   margin-bottom: 16mm;
-  page-break-inside: avoid;
+  break-inside: auto;
+  page-break-inside: auto;
 }
 
 .section-header {
   margin-bottom: 6mm;
   padding-bottom: 4mm;
   border-bottom: 1px solid var(--line);
+  break-after: avoid-page;
+  page-break-after: avoid;
 }
 
 .section-kicker {
@@ -123,6 +126,10 @@ body {
   margin: 0;
   font-size: 20pt;
   line-height: 1.2;
+}
+
+.section-body {
+  display: block;
 }
 
 .section-body > :first-child {
@@ -151,27 +158,45 @@ body {
   color: #111827;
 }
 
+.section-copy {
+  break-inside: auto;
+  page-break-inside: auto;
+}
+
+.section-diagram {
+  margin-top: 7mm;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
 .diagram {
-  margin: 8mm 0 0 0;
-  padding: 4mm;
-  border: 1px solid var(--line);
-  background: #fcfdff;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
 }
 
 .diagram img {
   display: block;
+  max-width: 100%;
   width: 100%;
   height: auto;
-}
-
-.report-section.visual-heavy .section-body {
-  display: grid;
-  gap: 6mm;
-}
-
-.report-section.balanced .diagram img {
-  max-height: 120mm;
+  max-height: 170mm;
+  margin: 0 auto;
   object-fit: contain;
+}
+
+.report-section.has-diagram .section-copy > :last-child {
+  margin-bottom: 0;
+}
+
+.report-section.visual-heavy .diagram img,
+.report-section.balanced .diagram img {
+  max-height: 150mm;
+}
+
+.report-section.visual-heavy .section-diagram {
+  margin-top: 8mm;
 }
 
 .report-section.summary {

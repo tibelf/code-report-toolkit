@@ -3,7 +3,7 @@
 scan_project.py — 扫描项目目录，识别关键文件，输出 scan_result.json
 
 用法:
-  python scan_project.py <project_dir> [--output scan_result.json]
+  python3 scan_project.py <project_dir> [--output scan_result.json]
 """
 
 import argparse
@@ -12,6 +12,7 @@ import os
 import re
 from collections import defaultdict
 from pathlib import Path
+from typing import Optional, Tuple
 
 # ─── 语言识别 ────────────────────────────────────────────────────────────────
 
@@ -136,7 +137,7 @@ def _is_probable_entry_file(file_info: dict) -> bool:
     return False
 
 
-def _score_core_file(root: Path, file_info: dict) -> tuple[int, str | None, list[str]]:
+def _score_core_file(root: Path, file_info: dict) -> Tuple[int, Optional[str], list[str]]:
     rel_path = file_info["path"]
     full_path = root / rel_path
     score = 0
@@ -238,6 +239,25 @@ def find_key_files(root: Path, files: list) -> list:
     return key[:20]
 
 
+def _with_legacy_key_file_fields(key_files: list) -> list:
+    """补充旧版消费方使用的字段，避免外部脚本因契约迁移直接报错。"""
+    enriched = []
+    for item in key_files:
+        legacy_item = dict(item)
+        reason = legacy_item.get("reason") or "核心文件"
+
+        if reason == "入口文件":
+            importance = "critical"
+        elif reason.startswith("模块核心文件"):
+            importance = "medium"
+        else:
+            importance = "high"
+
+        legacy_item.setdefault("importance", importance)
+        enriched.append(legacy_item)
+    return enriched
+
+
 def get_module_summary(root: Path, files: list) -> list:
     """按模块汇总文件数和 LOC。"""
     # 检测是否有单根目录（如 src/）
@@ -334,14 +354,18 @@ def main():
     module_summary = get_module_summary(root, files)
     ext_deps = get_external_deps(root)
 
+    key_files = _with_legacy_key_file_fields(key_files)
+
     result = {
         "name": root.name,
+        "project_name": root.name,
         "root": str(root),
         "primary_language": primary_lang,
         "total_files": len(files),
         "total_loc": sum(f["loc"] for f in files),
         "key_files": key_files,
         "module_summary": module_summary,
+        "modules": module_summary,
         "ext_deps": ext_deps,
         "top_modules": [m["name"] for m in module_summary[:10]],
     }

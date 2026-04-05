@@ -25,6 +25,12 @@ except ImportError:
     print("缺少依赖，请运行：/tmp/code-report-toolkit-venv/bin/pip install playwright")
     sys.exit(1)
 
+try:
+    from PIL import Image, ImageChops
+except ImportError:
+    print("缺少依赖，请运行：/tmp/code-report-toolkit-venv/bin/pip install pillow")
+    sys.exit(1)
+
 
 SECTION_TITLES = [
     "TL;DR",
@@ -110,41 +116,90 @@ def _build_cover(scan: dict, analysis: dict) -> str:
     """
 
 
-def _build_section_html(title: str, analysis: dict, png_dir: str | None) -> str:
+def _trim_diagram_image(source_path: Path, output_dir: Path) -> Path:
+    """裁掉 PNG 四周的纯白留白，保留一个很小的安全边距。"""
+    target_path = output_dir / source_path.name
+
+    with Image.open(source_path) as img:
+        rgb = img.convert("RGB")
+        bg = Image.new("RGB", rgb.size, (255, 255, 255))
+        diff = ImageChops.difference(rgb, bg)
+        bbox = diff.getbbox()
+
+        if bbox is None:
+            rgb.save(target_path)
+            return target_path
+
+        left, top, right, bottom = bbox
+        padding = 12
+        crop_box = (
+            max(0, left - padding),
+            max(0, top - padding),
+            min(rgb.width, right + padding),
+            min(rgb.height, bottom + padding),
+        )
+        rgb.crop(crop_box).save(target_path)
+
+    return target_path
+
+
+def _build_section_html(title: str, analysis: dict, png_dir: str | None, prepared_png_dir: str | None) -> str:
     raw_text = analysis["sections"].get(title, "")
     body_text = strip_diagram_blocks(raw_text)
     body_html = _render_markdown(body_text)
     diagram_html = ""
+    section_classes = ["report-section", SECTION_CLASSES.get(title, "text-heavy")]
     diagram = analysis["diagrams"].get(title)
-    if diagram and png_dir:
-        png_path = Path(png_dir) / f"{diagram['id']}.png"
+    if diagram and prepared_png_dir:
+        png_path = Path(prepared_png_dir) / f"{diagram['id']}.png"
         if png_path.exists():
+            section_classes.append("has-diagram")
             diagram_html = f"""
-            <figure class="diagram">
-              <img src="{png_path.resolve().as_uri()}" alt="{html.escape(diagram.get('title') or title)}" />
-            </figure>
+            <div class="section-diagram">
+              <figure class="diagram">
+                <img src="{png_path.resolve().as_uri()}" alt="{html.escape(diagram.get('title') or title)}" />
+              </figure>
+            </div>
             """
 
     return f"""
-    <section class="report-section {SECTION_CLASSES.get(title, 'text-heavy')}">
+    <section class="{' '.join(section_classes)}">
       <div class="section-header">
         <p class="section-kicker">{html.escape(title)}</p>
         <h2>{html.escape(SECTION_LABELS.get(title, title))}</h2>
       </div>
       <div class="section-body">
-        {body_html}
+        <div class="section-copy">
+          {body_html}
+        </div>
         {diagram_html}
       </div>
     </section>
     """
 
 
-def _build_html(scan: dict, analysis: dict, png_dir: str | None) -> str:
+def _prepare_diagram_assets(analysis: dict, png_dir: str | None, output_dir: Path) -> str | None:
+    if not png_dir:
+        return None
+
+    source_dir = Path(png_dir)
+    prepared_dir = output_dir / "prepared_diagrams"
+    prepared_dir.mkdir(parents=True, exist_ok=True)
+
+    for spec in analysis["diagrams"].values():
+        source_path = source_dir / f"{spec['id']}.png"
+        if source_path.exists():
+            _trim_diagram_image(source_path, prepared_dir)
+
+    return str(prepared_dir)
+
+
+def _build_html(scan: dict, analysis: dict, png_dir: str | None, prepared_png_dir: str | None) -> str:
     css = _read_css()
     sections_html = [_build_cover(scan, analysis)]
     for title in SECTION_TITLES:
         if analysis["sections"].get(title):
-            sections_html.append(_build_section_html(title, analysis, png_dir))
+            sections_html.append(_build_section_html(title, analysis, png_dir, prepared_png_dir))
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -172,10 +227,11 @@ def build_pdf(scan_path: str, analysis_path: str, png_dir: str | None, output_pa
     if contract_errors:
         raise ValueError("analysis.md 校验失败：\n- " + "\n- ".join(contract_errors))
 
-    html_doc = _build_html(scan, analysis, png_dir)
-
     with tempfile.TemporaryDirectory() as tmpdir:
-        html_path = Path(tmpdir) / "report.html"
+        tmp_path = Path(tmpdir)
+        prepared_png_dir = _prepare_diagram_assets(analysis, png_dir, tmp_path)
+        html_doc = _build_html(scan, analysis, png_dir, prepared_png_dir)
+        html_path = tmp_path / "report.html"
         html_path.write_text(html_doc, encoding="utf-8")
 
         with sync_playwright() as playwright:

@@ -37,8 +37,10 @@ description: Analyze a project's source code and generate a structured analysis.
 
 ```bash
 cd ./skills/code-analysis/scripts
-python scan_project.py <项目路径> --output /tmp/scan_result.json
+python3 scan_project.py <项目路径> --output /tmp/scan_result.json
 ```
+
+说明：脚本当前要求 Python 3.10+ 语法能力；在本仓库常见环境里，`python` 可能仍指向 3.9，因此应显式使用 `python3`。
 
 ### Step 2：读源码
 
@@ -46,6 +48,11 @@ python scan_project.py <项目路径> --output /tmp/scan_result.json
 - 入口文件（main/index/app）
 - 核心模块的主要文件
 - 接口/抽象定义文件
+
+兼容字段说明：
+- 项目名优先读取 `name`，兼容旧字段 `project_name`
+- 模块列表优先读取 `module_summary`，兼容旧字段 `modules`
+- 关键文件原因优先读取 `reason`，兼容旧字段 `importance`
 
 目标：理解**产品价值、用户闭环、架构决策背后的原因**。
 
