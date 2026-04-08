@@ -82,6 +82,11 @@ def _load_scan(scan_path: str) -> dict:
         return json.load(handle)
 
 
+def _load_bundle(bundle_path: str) -> dict:
+    with open(bundle_path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
 def _render_markdown(text: str) -> str:
     if not text.strip():
         return ""
@@ -247,21 +252,45 @@ def build_pdf(scan_path: str, analysis_path: str, png_dir: str | None, output_pa
             browser.close()
 
 
+def _resolve_inputs(args: argparse.Namespace) -> tuple[str, str, str | None, str]:
+    if args.bundle:
+        bundle = _load_bundle(args.bundle)
+        scan_path = bundle.get("scan_path")
+        analysis_path = bundle.get("analysis_path")
+        png_dir = args.png_dir if args.png_dir is not None else bundle.get("png_dir")
+        output_path = args.output if args.output is not None else bundle.get("output_pdf_path")
+        missing = [name for name, value in {
+            "scan_path": scan_path,
+            "analysis_path": analysis_path,
+            "output_pdf_path": output_path,
+        }.items() if not value]
+        if missing:
+            raise ValueError("bundle 缺少字段：" + ", ".join(missing))
+        return scan_path, analysis_path, png_dir, output_path
+
+    if not args.scan or not args.analysis or not args.output:
+        raise ValueError("未使用 --bundle 时，必须提供 --scan、--analysis、--output")
+    return args.scan, args.analysis, args.png_dir, args.output
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="使用 HTML/CSS 渲染产品级解构 PDF")
-    parser.add_argument("--scan", "-s", required=True, help="scan_result.json 路径")
-    parser.add_argument("--analysis", "-a", required=True, help="analysis.md 路径")
+    parser.add_argument("--bundle", "-b", help="report_bundle.json 路径")
+    parser.add_argument("--scan", "-s", help="scan_result.json 路径")
+    parser.add_argument("--analysis", "-a", help="analysis.md 路径")
     parser.add_argument("--png-dir", "-p", default=None, help="图表 PNG 目录")
-    parser.add_argument("--output", "-o", required=True, help="输出 PDF 路径")
+    parser.add_argument("--output", "-o", help="输出 PDF 路径")
     args = parser.parse_args()
 
-    for path in [args.scan, args.analysis]:
+    scan_path, analysis_path, png_dir, output_path = _resolve_inputs(args)
+
+    for path in [scan_path, analysis_path]:
         if not Path(path).exists():
             print(f"错误：文件不存在：{path}")
             sys.exit(1)
 
-    build_pdf(args.scan, args.analysis, args.png_dir, args.output)
-    print(f"✓ 报告已生成：{args.output}")
+    build_pdf(scan_path, analysis_path, png_dir, output_path)
+    print(f"✓ 报告已生成：{output_path}")
 
 
 if __name__ == "__main__":

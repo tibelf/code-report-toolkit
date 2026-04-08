@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 from report_contract import parse_analysis_md, strip_diagram_blocks, validate_analysis_contract
@@ -101,6 +102,39 @@ def _embed_image(png_path, max_w, max_h):
     return Image(png_path, width=img_w * ratio, height=img_h * ratio)
 
 
+def _prepare_png_for_pdf(png_path: str) -> str:
+    """裁掉 PNG 四周白边，避免图在 PDF 中因留白过大而显示过小。"""
+    try:
+        from PIL import Image as PILImage, ImageChops
+    except Exception:
+        return png_path
+
+    try:
+        with PILImage.open(png_path) as img:
+            rgb = img.convert("RGB")
+            bg = PILImage.new("RGB", rgb.size, (255, 255, 255))
+            diff = ImageChops.difference(rgb, bg)
+            bbox = diff.getbbox()
+            if bbox is None:
+                return png_path
+
+            left, top, right, bottom = bbox
+            padding = 12
+            crop_box = (
+                max(0, left - padding),
+                max(0, top - padding),
+                min(rgb.width, right + padding),
+                min(rgb.height, bottom + padding),
+            )
+            cropped = rgb.crop(crop_box)
+            tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
+            tmp.close()
+            cropped.save(tmp.name)
+            return tmp.name
+    except Exception:
+        return png_path
+
+
 def _load_diagram(png_dir: str, diagram_id: str, max_h_ratio: float = 0.5):
     """从 png_dir 中加载预生成的 PNG 图表，返回 story 片段。"""
     if not png_dir:
@@ -109,7 +143,8 @@ def _load_diagram(png_dir: str, diagram_id: str, max_h_ratio: float = 0.5):
     if Path(png_path).exists():
         max_w = PAGE_W - 2 * MARGIN
         max_h = PAGE_H * max_h_ratio
-        return [_embed_image(png_path, max_w, max_h)]
+        prepared_path = _prepare_png_for_pdf(png_path)
+        return [_embed_image(prepared_path, max_w, max_h)]
     raise FileNotFoundError(f"图表 PNG 不存在：{png_path}")
 
 # ─── PDF 页面常量与样式 ───────────────────────────────────────────────────────

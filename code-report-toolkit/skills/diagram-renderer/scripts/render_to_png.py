@@ -28,6 +28,12 @@ PATTERN_PANEL_HEADER_HEIGHT = 48
 PATTERN_PANEL_TOP_PADDING = 22
 PATTERN_PANEL_BOTTOM_PADDING = 24
 PATTERN_PANEL_TITLE_FONT_SIZE = 16
+LAYER_BAND_MIN_WIDTH = 320
+LAYER_BAND_MAX_HEIGHT = 120
+LAYER_BAND_PADDING_X = 16
+LAYER_BAND_BASE_GAP = 18
+LAYER_BAND_MIN_GAP = 8
+LAYER_BAND_ROW_GAP = 14
 
 
 def _estimate_label_size(text, font_size=14):
@@ -122,6 +128,30 @@ def expand_labels(elements):
     return result + extra_texts
 
 
+def _get_label_text(el):
+    label = el.get("label")
+    if isinstance(label, dict) and label.get("text"):
+        return label["text"]
+    if el.get("text"):
+        return str(el["text"])
+    return ""
+
+
+def _estimate_expanded_shape_size(el):
+    el_type = el.get("type")
+    if el_type not in ("rectangle", "diamond", "ellipse"):
+        return el.get("width", 0), el.get("height", 0)
+
+    label_text = _get_label_text(el)
+    if not label_text:
+        return el.get("width", 0), el.get("height", 0)
+
+    txt_w, txt_h = _estimate_label_size(label_text, font_size=14)
+    needed_w = txt_w + 32
+    needed_h = txt_h + 24
+    return max(el.get("width", 160), needed_w), max(el.get("height", 60), needed_h)
+
+
 def _element_bounds(el):
     x = el.get("x", 0)
     y = el.get("y", 0)
@@ -152,6 +182,16 @@ def _is_pattern_panel_candidate(el):
     elif el.get("text"):
         text = str(el.get("text")).strip()
     return bool(text)
+
+
+def _is_layer_band_candidate(el):
+    if el.get("type") != "rectangle":
+        return False
+    if el.get("width", 0) < LAYER_BAND_MIN_WIDTH:
+        return False
+    if el.get("height", 0) > LAYER_BAND_MAX_HEIGHT:
+        return False
+    return True
 
 
 def _extract_panel_title(panel):
@@ -256,6 +296,156 @@ def _normalize_pattern_structure_panels(elements):
     return normalized
 
 
+def _normalize_layered_band_panels(elements):
+    band_candidates = [dict(el) for el in elements if _is_layer_band_candidate(el)]
+    if len(band_candidates) < 2:
+        return elements
+
+    bands = sorted(band_candidates, key=lambda item: item.get("y", 0))
+    band_ids = {band["id"] for band in bands}
+    normalized = []
+    band_children = {band["id"]: [] for band in bands}
+
+    for el in elements:
+        if el.get("id") in band_ids:
+            continue
+        bounds = _element_bounds(el)
+        center_x = (bounds[0] + bounds[2]) / 2
+        center_y = (bounds[1] + bounds[3]) / 2
+        owner_id = None
+        for band in bands:
+            bx1, by1, bx2, by2 = _element_bounds(band)
+            if bx1 <= center_x <= bx2 and by1 <= center_y <= by2:
+                owner_id = band["id"]
+                break
+        if owner_id:
+            band_children[owner_id].append(dict(el))
+        else:
+            normalized.append(dict(el))
+
+    child_shape_ids = set()
+    max_child_width = 0
+    max_child_height = 0
+
+    for children in band_children.values():
+        for child in children:
+            if child.get("type") not in ("rectangle", "diamond", "ellipse"):
+                continue
+            child_shape_ids.add(child["id"])
+            width, height = _estimate_expanded_shape_size(child)
+            max_child_width = max(max_child_width, width)
+            max_child_height = max(max_child_height, height)
+
+    if not child_shape_ids:
+        return elements
+
+    band_width = max(band.get("width", LAYER_BAND_MIN_WIDTH) for band in bands)
+    for band in bands:
+        shapes = [child for child in band_children[band["id"]] if child.get("id") in child_shape_ids]
+        if not shapes:
+            continue
+
+        shape_count = len(shapes)
+        inner_padding = LAYER_BAND_PADDING_X
+        gap = LAYER_BAND_BASE_GAP
+        single_row_width = shape_count * max_child_width + max(0, shape_count - 1) * gap
+        min_required_width = single_row_width + inner_padding * 2
+        band_width = max(band_width, min_required_width)
+
+        available_width = band_width - inner_padding * 2
+        if shape_count > 1 and single_row_width > available_width:
+            gap = max(
+                LAYER_BAND_MIN_GAP,
+                (available_width - shape_count * max_child_width) / (shape_count - 1),
+            )
+        available_width = band_width - inner_padding * 2
+        single_row_width = shape_count * max_child_width + max(0, shape_count - 1) * gap
+        use_two_rows = single_row_width > available_width and shape_count > 1
+
+        if use_two_rows:
+            split = (shape_count + 1) // 2
+            row_counts = [split, shape_count - split]
+            row_widths = []
+            for row_count in row_counts:
+                if row_count <= 0:
+                    row_widths.append(0)
+                else:
+                    row_widths.append(row_count * max_child_width + max(0, row_count - 1) * gap)
+            band_width = max(band_width, max(row_widths) + inner_padding * 2)
+
+    band_left = min(band.get("x", 0) for band in bands)
+    band_center_x = band_left + band_width / 2
+
+    adjusted_children = {}
+    for band in bands:
+        band["x"] = band_left
+        band["width"] = band_width
+        children = []
+        shapes = []
+        for child in band_children[band["id"]]:
+            child = dict(child)
+            if child.get("id") in child_shape_ids:
+                child["width"] = max_child_width
+                child["height"] = max_child_height
+                shapes.append(child)
+            children.append(child)
+
+        shapes.sort(key=lambda item: item.get("x", 0))
+        shape_count = len(shapes)
+        inner_padding = LAYER_BAND_PADDING_X
+        gap = LAYER_BAND_BASE_GAP
+        available_width = band_width - inner_padding * 2
+        single_row_width = shape_count * max_child_width + max(0, shape_count - 1) * gap
+        if shape_count > 1 and single_row_width > available_width:
+            gap = max(
+                LAYER_BAND_MIN_GAP,
+                (available_width - shape_count * max_child_width) / (shape_count - 1),
+            )
+        single_row_width = shape_count * max_child_width + max(0, shape_count - 1) * gap
+        use_two_rows = single_row_width > available_width and shape_count > 1
+
+        row_shapes = [shapes] if not use_two_rows else [shapes[: (shape_count + 1) // 2], shapes[(shape_count + 1) // 2 :]]
+        row_y_positions = []
+        if len(row_shapes) == 1:
+            row_y_positions = [band["y"] + (band["height"] - max_child_height) / 2]
+        else:
+            total_rows_height = max_child_height * 2 + LAYER_BAND_ROW_GAP
+            band["height"] = max(band["height"], total_rows_height + 24)
+            top_y = band["y"] + (band["height"] - total_rows_height) / 2
+            row_y_positions = [top_y, top_y + max_child_height + LAYER_BAND_ROW_GAP]
+
+        moved = {}
+        for row_shapes_items, row_y in zip(row_shapes, row_y_positions):
+            row_count = len(row_shapes_items)
+            if row_count == 0:
+                continue
+            row_width = row_count * max_child_width + max(0, row_count - 1) * gap
+            start_x = band_center_x - row_width / 2
+            for index, child in enumerate(row_shapes_items):
+                child["x"] = start_x + index * (max_child_width + gap)
+                child["y"] = row_y
+                moved[child["id"]] = child
+
+        adjusted = []
+        for child in children:
+            adjusted.append(moved.get(child["id"], child))
+        adjusted_children[band["id"]] = adjusted
+        normalized.append(band)
+        normalized.extend(adjusted)
+
+    for el in normalized:
+        if el.get("type") != "arrow":
+            continue
+        points = el.get("points") or []
+        if len(points) != 2:
+            continue
+        if abs(points[0][0] - points[1][0]) > 1:
+            continue
+        el["x"] = band_center_x
+
+    return normalized
+
+
 EXCALIDRAW_TEMPLATE = {
     "type": "excalidraw",
     "version": 2,
@@ -306,7 +496,9 @@ def render_excalidraw_to_png(elements, output_png, save_excalidraw=None):
     with tempfile.TemporaryDirectory() as tmpdir:
         excalidraw_path = os.path.join(tmpdir, "diagram.excalidraw")
         doc = dict(EXCALIDRAW_TEMPLATE)
-        doc["elements"] = expand_labels(_normalize_pattern_structure_panels(elements))
+        normalized = _normalize_pattern_structure_panels(elements)
+        normalized = _normalize_layered_band_panels(normalized)
+        doc["elements"] = expand_labels(normalized)
         with open(excalidraw_path, "w", encoding="utf-8") as handle:
             json.dump(doc, handle, ensure_ascii=False)
 
@@ -349,17 +541,18 @@ def render_excalidraw_to_png(elements, output_png, save_excalidraw=None):
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(headless=True)
                 page = browser.new_page(viewport={"width": 1400, "height": 900})
-                page.goto(url, wait_until="networkidle", timeout=60000)
-                page.wait_for_selector("canvas", timeout=30000)
+                page.goto(url, wait_until="networkidle", timeout=90000)
+                page.wait_for_selector("canvas", timeout=60000)
                 # Wait for "Loading scene..." to disappear
                 try:
                     page.wait_for_function(
                         "() => !document.body.innerText.includes('Loading scene')",
-                        timeout=30000
+                        timeout=60000
                     )
                 except Exception:
                     pass
-                page.wait_for_timeout(3000)
+                # Extra wait to ensure canvas has fully rendered
+                page.wait_for_timeout(8000)
                 page.evaluate(
                     """() => {
                         const selectors = [

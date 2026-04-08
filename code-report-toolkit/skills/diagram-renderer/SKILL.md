@@ -25,6 +25,10 @@ description: Convert natural language diagram descriptions into PNG images via e
 连线规划：
   id=arr1  node_a→node_b  起点(190,80)  points[[0,0],[0,120]]  label="说明"
 
+分支规划：
+  branch_1  type=side-branch      from=approve_check  to=approval_ui
+  branch_2  type=decision-branch  from=decision_1     main=continue  side=manual_review
+
 边界检查：
   画布范围：x=0~700, y=0~600
   节点间距：node_a↔node_b 垂直间距=140px ✓
@@ -33,7 +37,7 @@ description: Convert natural language diagram descriptions into PNG images via e
 
 ### Step 1：选图类型，读对应模板
 
-根据输入描述的内容结构选择最合适的模板（输入中不会指定类型，由此步骤判断）。模板位于 `./skills/diagram-renderer/templates/`。
+根据输入描述的内容结构选择最合适的模板（输入中不会指定类型，由此步骤判断）。模板位于 `./code-report-toolkit/skills/diagram-renderer/templates/`。
 
 | 类型 | 模板文件 | 适用场景 |
 |------|---------|---------|
@@ -76,11 +80,12 @@ PYEOF
 - 节点 id 是否全部出现在 elements 中
 - 节点数量是否与规划一致
 - 每条连线的起点坐标是否匹配对应节点边缘
+- 只要出现分支，是否已经先归类为 `side-branch` 或 `decision-branch`
 
 ### Step 3：渲染为 PNG
 
 ```bash
-python ./skills/diagram-renderer/scripts/render_to_png.py \
+python ./code-report-toolkit/skills/diagram-renderer/scripts/render_to_png.py \
   --input /tmp/diagram.excalidraw \
   --output <输出路径.png>
 ```
